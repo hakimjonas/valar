@@ -2,16 +2,15 @@ import xerial.sbt.Sonatype.autoImport.*
 import xerial.sbt.Sonatype.{sonatypeCentralHost, sonatypeSettings}
 enablePlugins(SbtPgp)
 import sbtcrossproject.CrossPlugin.autoImport.{crossProject, CrossType}
-import scalanativecrossproject.ScalaNativeCrossPlugin.autoImport.*
-import scala.scalanative.build.*
 import _root_.mdoc.MdocPlugin
 
 // ===== Build‑wide Settings =====
 ThisBuild / organization := "net.ghoula"
 ThisBuild / versionScheme := Some("early-semver")
-ThisBuild / scalaVersion := "3.7.4"
+ThisBuild / scalaVersion := "3.9.0"
 ThisBuild / semanticdbEnabled := true
 ThisBuild / semanticdbVersion := scalafixSemanticdb.revision
+ThisBuild / excludeDependencies += ExclusionRule("org.scala-lang", "scala-reflect")
 
 // ===== Publishing Settings =====
 ThisBuild / sonatypeRepository := sonatypeCentralHost
@@ -32,12 +31,11 @@ ThisBuild / scalacOptions ++= Seq(
   "-deprecation",
   "-feature",
   "-unchecked",
-  "-Xfatal-warnings",
+  "-Werror",
   "-Wunused:all",
-  "-Wunused:imports",
   "-no-indent"
 )
-ThisBuild / javacOptions ++= Seq("--release", "17")
+ThisBuild / javacOptions ++= Seq("--release", "25")
 
 // ===== Code Coverage Settings =====
 ThisBuild / coverageMinimumStmtTotal := 80
@@ -48,11 +46,8 @@ ThisBuild / coverageHighlighting := true
 lazy val root = (project in file("."))
   .aggregate(
     valarCoreJVM,
-    valarCoreNative,
     valarMunitJVM,
-    valarMunitNative,
     valarTranslatorJVM,
-    valarTranslatorNative,
     valarBenchmarks
   )
   .settings(
@@ -60,7 +55,7 @@ lazy val root = (project in file("."))
     publish / skip := true
   )
 
-lazy val valarCore = crossProject(JVMPlatform, NativePlatform)
+lazy val valarCore = crossProject(JVMPlatform)
   .crossType(CrossType.Pure)
   .in(file("valar-core"))
   .settings(sonatypeSettings *)
@@ -89,14 +84,8 @@ lazy val valarCore = crossProject(JVMPlatform, NativePlatform)
     )
   )
   .jvmConfigure(_.enablePlugins(MdocPlugin))
-  .nativeSettings(
-    testFrameworks += new TestFramework("munit.Framework"),
-    nativeConfig ~= { c =>
-      c.withLTO(LTO.thin).withMode(Mode.releaseFast).withGC(GC.immix)
-    }
-  )
 
-lazy val valarMunit = crossProject(JVMPlatform, NativePlatform)
+lazy val valarMunit = crossProject(JVMPlatform)
   .crossType(CrossType.Pure)
   .in(file("valar-munit"))
   .dependsOn(valarCore)
@@ -119,11 +108,8 @@ lazy val valarMunit = crossProject(JVMPlatform, NativePlatform)
     )
   )
   .jvmConfigure(_.enablePlugins(MdocPlugin))
-  .nativeSettings(
-    testFrameworks += new TestFramework("munit.Framework")
-  )
 
-lazy val valarTranslator = crossProject(JVMPlatform, NativePlatform)
+lazy val valarTranslator = crossProject(JVMPlatform)
   .crossType(CrossType.Pure)
   .in(file("valar-translator"))
   .dependsOn(valarCore, valarMunit % Test)
@@ -146,9 +132,7 @@ lazy val valarTranslator = crossProject(JVMPlatform, NativePlatform)
     )
   )
   .jvmConfigure(_.enablePlugins(MdocPlugin))
-  .nativeSettings(
-    testFrameworks += new TestFramework("munit.Framework")
-  )
+
 // ===== Benchmarks Module =====
 lazy val valarBenchmarks = project
   .in(file("valar-benchmarks"))
@@ -165,8 +149,5 @@ lazy val valarBenchmarks = project
 
 // ===== Convenience Aliases =====
 lazy val valarCoreJVM = valarCore.jvm
-lazy val valarCoreNative = valarCore.native
 lazy val valarMunitJVM = valarMunit.jvm
-lazy val valarMunitNative = valarMunit.native
 lazy val valarTranslatorJVM = valarTranslator.jvm
-lazy val valarTranslatorNative = valarTranslator.native
