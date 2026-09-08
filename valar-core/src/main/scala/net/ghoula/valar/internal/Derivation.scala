@@ -453,4 +453,187 @@ object Derivation {
       }
     }
   }
+
+  private def getTypes[Types <: Tuple: Type](using q: Quotes): List[q.reflect.TypeRepr] = {
+    import q.reflect.*
+    def extract[T <: Tuple: Type]: List[TypeRepr] = Type.of[T] match {
+      case '[EmptyTuple] => Nil
+      case '[h *: t] => TypeRepr.of[h] :: extract[t]
+    }
+    extract[Types]
+  }
+
+  def deriveSyncSumValidatorImpl[T: Type, Elems <: Tuple: Type, Labels <: Tuple: Type](
+    m: Expr[Mirror.SumOf[T]]
+  )(using q: Quotes): Expr[Validator[T]] = {
+    import q.reflect.*
+
+    val elemTypes = getTypes[Elems]
+
+    val isSimpleEnum = elemTypes.forall { tpe =>
+      val sym = tpe.typeSymbol
+      if (sym.isClassDef && sym.primaryConstructor.exists) {
+        sym.primaryConstructor.paramSymss.flatten.isEmpty
+      } else {
+        true
+      }
+    }
+
+    if (isSimpleEnum) {
+      '{
+        new Validator[T] {
+          def validate(a: T): ValidationResult[T] = ValidationResult.Valid(a)
+        }
+      }
+    } else {
+      def validateCase(aExpr: Expr[T], idx: Int): Expr[ValidationResult[T]] = {
+        val elemType = elemTypes(idx)
+        val sym = elemType.typeSymbol
+        val hasParams =
+          sym.isClassDef && sym.primaryConstructor.exists && sym.primaryConstructor.paramSymss.flatten.nonEmpty
+        if (!hasParams) {
+          '{ ValidationResult.Valid($aExpr) }
+        } else {
+          elemType.asType match {
+            case '[ct] =>
+              val casted = '{ $aExpr.asInstanceOf[ct] } // scalafix:ok DisableSyntax.asInstanceOf
+              val validatorExpr: Expr[Validator[ct]] = Expr.summon[Validator[ct]].getOrElse {
+                val mCase = Expr
+                  .summon[Mirror.ProductOf[ct]]
+                  .getOrElse(
+                    report.errorAndAbort(
+                      s"Cannot derive Validator for case of ${TypeRepr.of[T].show}: no Mirror.ProductOf found",
+                      Position.ofMacroExpansion
+                    )
+                  )
+                '{ Validator.deriveProduct[ct](using $mCase) }
+              }
+              '{
+                $validatorExpr.validate($casted).asInstanceOf[ValidationResult[T]]
+              } // scalafix:ok DisableSyntax.asInstanceOf
+          }
+        }
+      }
+
+      def buildMatch(aExpr: Expr[T], ordExpr: Expr[Int], idx: Int): Expr[ValidationResult[T]] = {
+        if (idx >= elemTypes.length) {
+          '{ ValidationResult.invalid(ValidationError(s"Invalid sum ordinal: ${$ordExpr}")) }
+        } else {
+          val idxExpr = Expr(idx)
+          '{
+            if ($ordExpr == $idxExpr) {
+              ${ validateCase(aExpr, idx) }
+            } else {
+              ${ buildMatch(aExpr, ordExpr, idx + 1) }
+            }
+          }
+        }
+      }
+
+      '{
+        new Validator[T] {
+          def validate(a: T): ValidationResult[T] = {
+            val ord = $m.ordinal(a)
+            ${ buildMatch('a, 'ord, 0) }
+          }
+        }
+      }
+    }
+  }
+
+  def deriveAsyncSumValidatorImpl[T: Type, Elems <: Tuple: Type, Labels <: Tuple: Type](
+    m: Expr[Mirror.SumOf[T]]
+  )(using q: Quotes): Expr[AsyncValidator[T]] = {
+    import q.reflect.*
+
+    val elemTypes = getTypes[Elems]
+
+    val isSimpleEnum = elemTypes.forall { tpe =>
+      val sym = tpe.typeSymbol
+      if (sym.isClassDef && sym.primaryConstructor.exists) {
+        sym.primaryConstructor.paramSymss.flatten.isEmpty
+      } else {
+        true
+      }
+    }
+
+    if (isSimpleEnum) {
+      '{
+        new AsyncValidator[T] {
+          def validateAsync(a: T)(using ec: ExecutionContext): Future[ValidationResult[T]] =
+            Future.successful(ValidationResult.Valid(a))
+        }
+      }
+    } else {
+      def validateCaseAsync(
+        aExpr: Expr[T],
+        idx: Int,
+        ecExpr: Expr[ExecutionContext]
+      ): Expr[Future[ValidationResult[T]]] = {
+        val elemType = elemTypes(idx)
+        val sym = elemType.typeSymbol
+        val hasParams =
+          sym.isClassDef && sym.primaryConstructor.exists && sym.primaryConstructor.paramSymss.flatten.nonEmpty
+        if (!hasParams) {
+          '{ Future.successful(ValidationResult.Valid($aExpr)) }
+        } else {
+          elemType.asType match {
+            case '[ct] =>
+              val casted = '{ $aExpr.asInstanceOf[ct] } // scalafix:ok DisableSyntax.asInstanceOf
+              val asyncValExpr: Expr[AsyncValidator[ct]] = Expr
+                .summon[AsyncValidator[ct]]
+                .orElse {
+                  Expr.summon[Validator[ct]].map(v => '{ AsyncValidator.fromSync($v) })
+                }
+                .getOrElse {
+                  val mCase = Expr
+                    .summon[Mirror.ProductOf[ct]]
+                    .getOrElse(
+                      report.errorAndAbort(
+                        s"Cannot derive AsyncValidator for case of ${TypeRepr.of[T].show}: no Mirror.ProductOf found",
+                        Position.ofMacroExpansion
+                      )
+                    )
+                  '{ AsyncValidator.deriveProduct[ct](using $mCase) }
+                }
+              '{
+                given ExecutionContext = $ecExpr
+                $asyncValExpr
+                  .validateAsync($casted)
+                  .asInstanceOf[Future[ValidationResult[T]]] // scalafix:ok DisableSyntax.asInstanceOf
+              }
+          }
+        }
+      }
+
+      def buildAsyncMatch(
+        aExpr: Expr[T],
+        ordExpr: Expr[Int],
+        idx: Int,
+        ecExpr: Expr[ExecutionContext]
+      ): Expr[Future[ValidationResult[T]]] = {
+        if (idx >= elemTypes.length) {
+          '{ Future.successful(ValidationResult.invalid(ValidationError(s"Invalid sum ordinal: ${$ordExpr}"))) }
+        } else {
+          val idxExpr = Expr(idx)
+          '{
+            if ($ordExpr == $idxExpr) {
+              ${ validateCaseAsync(aExpr, idx, ecExpr) }
+            } else {
+              ${ buildAsyncMatch(aExpr, ordExpr, idx + 1, ecExpr) }
+            }
+          }
+        }
+      }
+
+      '{
+        new AsyncValidator[T] {
+          def validateAsync(a: T)(using ec: ExecutionContext): Future[ValidationResult[T]] = {
+            val ord = $m.ordinal(a)
+            ${ buildAsyncMatch('a, 'ord, 0, 'ec) }
+          }
+        }
+      }
+    }
+  }
 }
