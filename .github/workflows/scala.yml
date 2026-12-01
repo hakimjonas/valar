@@ -14,55 +14,54 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
           cache: 'sbt'
 
       - name: Set up sbt
         uses: sbt/setup-sbt@v1
 
-      - name: Cache Scala Native dependencies
+      - name: Cache sbt and coursier artifacts
         uses: actions/cache@v4
         with:
           path: |
             ~/.cache/coursier
             ~/.ivy2/cache
             ~/.sbt
-          key: ${{ runner.os }}-scala-native-${{ hashFiles('**/build.sbt', 'project/**/*.scala', 'project/build.properties') }}
+          key: ${{ runner.os }}-sbt-${{ hashFiles('**/build.sbt', 'project/*.sbt', 'project/**/*.scala', 'project/build.properties') }}
           restore-keys: |
-            ${{ runner.os }}-scala-native-
+            ${{ runner.os }}-sbt-
 
-      - name: Run all checks (style, formatting, API compatibility)
+      - name: Run style and formatting checks
         run: sbt check
 
-      - name: Run tests with coverage on JVM
-        run: sbt coverage valarCoreJVM/test valarMunitJVM/test valarTranslatorJVM/test coverageReport
+      - name: Check binary compatibility against 0.6.0
+        run: sbt "valarCore/mimaReportBinaryIssues ; valarMunit/mimaReportBinaryIssues ; valarTranslator/mimaReportBinaryIssues"
 
-      - name: Run all tests on Scala Native
-        run: sbt valarCoreNative/test valarMunitNative/test valarTranslatorNative/test
+      - name: Run tests with coverage on JVM
+        run: sbt "coverage ; valarCore/test ; valarMunit/test ; valarTranslator/test ; coverageReport"
 
       - name: Check documentation (mdoc)
-        run: sbt "valarCoreJVM/mdoc --check"
+        run: sbt "valarCore/mdoc --check ; valarMunit/mdoc --check ; valarTranslator/mdoc --check"
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
         with:
-          files: ./valar-core/jvm/target/scala-3.7.1/scoverage-report/scoverage.xml,./valar-munit/jvm/target/scala-3.7.1/scoverage-report/scoverage.xml,./valar-translator/jvm/target/scala-3.7.1/scoverage-report/scoverage.xml
+          files: ./target/out/jvm/scala-3.9.0/valar-core/scoverage-report/scoverage.xml,./target/out/jvm/scala-3.9.0/valar-munit/scoverage-report/scoverage.xml,./target/out/jvm/scala-3.9.0/valar-translator/scoverage-report/scoverage.xml
           flags: unittests
           name: codecov-valar
           fail_ci_if_error: false
 
-  # Publish job: Runs only on tag pushes, publishes to Sonatype, creates GitHub release
+  # Publish job: runs on tag pushes, publishes signed artifacts to Maven Central
   publish:
-    if: startsWith(github.ref, 'refs/tags/') # Only run on tags like v0.2.0
+    if: startsWith(github.ref, 'refs/tags/') # Tag pushes only
     needs: build # Depends on the build job succeeding
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      id-token: write
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -70,18 +69,17 @@ jobs:
         with:
           fetch-depth: 0 # Fetch full history for dynver/release notes
 
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
           cache: 'sbt'
 
       - name: Set up sbt launcher
         uses: sbt/setup-sbt@v1
 
       - name: Import GPG key
-        id: import_gpg
         uses: crazy-max/ghaction-import-gpg@v6
         with:
           gpg_private_key: ${{ secrets.PGP_SECRET }}
@@ -105,20 +103,23 @@ jobs:
           SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
           SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
 
-
-
-      # --- ADDED: Publish to Sonatype and create GitHub Release ---
+      # --- Publish signed artifacts to Maven Central (Central Portal) ---
       - name: Publish release
-        # It typically handles:
-        # - PGP signing (using sbt-pgp settings, finds key via GPG agent)
-        # - Publishing artifacts (JAR, sources, javadoc, POM, signatures)
-        # - Staging the release on Sonatype
-        # - Closing and releasing the staging repository on Sonatype
-        # Note: continue-on-error allows workflow to pass if version already exists on Maven Central
-        continue-on-error: true
+        # Signs with sbt-pgp, stages the bundle locally, uploads and releases it with `sonaRelease`.
         env:
           PGP_PASSPHRASE: ${{ secrets.PGP_PASSPHRASE }} # Passphrase for GPG key
           SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }} # Sonatype username/token
           SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }} # Sonatype password/token
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # Token for creating GitHub release
-        run: sbt +publishSigned sonatypeCentralUpload
+        run: |
+          version="${GITHUB_REF#refs/tags/v}"
+          missing=0
+          for module in valar-core valar-munit valar-translator; do
+            if ! curl -sf -o /dev/null "https://repo1.maven.org/maven2/net/ghoula/${module}_3/${version}/${module}_3-${version}.pom"; then
+              missing=1
+            fi
+          done
+          if [ "$missing" -eq 0 ]; then
+            echo "Version ${version} is already published on Maven Central - skipping."
+          else
+            sbt "+publishSigned ; sonaRelease"
+          fi
