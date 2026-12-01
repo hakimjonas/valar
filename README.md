@@ -1,153 +1,92 @@
-# Valar - Type-Safe Validation for Scala 3
+# Valar - type-safe validation for Scala 3
 
 [![Maven Central](https://img.shields.io/maven-central/v/net.ghoula/valar-core_3?label=maven-central&style=flat-square)](https://central.sonatype.com/artifact/net.ghoula/valar-core_3)
 [![Scala CI and GitHub Release](https://github.com/hakimjonas/valar/actions/workflows/scala.yml/badge.svg)](https://github.com/hakimjonas/valar/actions/workflows/scala.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
 
-Valar is a validation library for Scala 3. It uses Scala 3's type system and inline metaprogramming to define validation
-rules with minimal boilerplate, providing structured error messages for debugging or user feedback.
+Valar is a validation library for Scala 3. Validators are derived from types with inline metaprogramming, and a
+failed validation returns a `ValidationResult.Invalid` that carries a `ValidationError` per failure, with a field path,
+the expected and actual values, and optional codes and severity.
 
-## What's New in 0.6.0
+## What's new in 0.7.0
 
-* **Breaking Change**: Built-in validators for `Int`, `String`, `Float`, `Double` are now pass-through (accept all
-  values). Constraints are opt-in via `ValidationHelpers`. See [MIGRATION.md](MIGRATION.md) for upgrade instructions.
-* **Internal DRY Refactoring**: Eliminated code duplication between `Validator` and `AsyncValidator`.
-* **Scala 3.7.4**: Upgraded to latest Scala with modern inline metaprogramming.
+* `Validator.derive` and `AsyncValidator.derive` accept enums and sealed hierarchies. Parameterless enums validate as
+  pass-through. Product cases dispatch on the runtime ordinal to the case's own validator, which is derived from field
+  validators when none is in scope.
+* Scala Native artifacts are discontinued. 0.7.0 publishes JVM artifacts only; 0.6.0 is the last release with
+  `native0.5` artifacts.
+* Artifacts are built with Scala 3.9.0, on sbt 2.1.2 and JDK 25.
 
-## Key Features
+See [MIGRATION.md](MIGRATION.md) for upgrade instructions.
 
-* **Type Safety:** Distinguish between valid results and accumulated errors at compile time using `ValidationResult[A]`.
-* **Minimal Boilerplate:** Derive `Validator` instances automatically for case classes using compile-time derivation.
-* **Flexible Error Handling:**
-    * **Error Accumulation** (default): Collect all validation failures for reporting multiple issues.
-    * **Fail-Fast**: Stop on the first failure for performance-sensitive pipelines.
-* **Detailed Error Reports:** `ValidationError` objects with field paths, expected vs. actual values, and optional
-  codes/severity.
-* **Named Tuple Support:** Field-aware error messages for Scala 3.7's named tuples.
-* **Scala 3 Idiomatic:** Uses extension methods, given instances, opaque types, and inline metaprogramming.
+## Features
 
-## Extensibility Pattern
+* `ValidationResult[A]` separates valid values from accumulated errors in the type.
+* `Validator.derive` derives instances for case classes, enums, and sealed hierarchies.
+* Error accumulation is the default; `flatMap` and `zipFailFast` stop at the first failure.
+* `ValidationError` records the field path, the expected and actual values, and optional codes and severity.
+* Named tuples (Scala 3.7 and later) produce field-aware error messages.
+* Built-in validators for common types are pass-through, so derivation works without configuration and constraints
+  stay opt-in.
 
-Valar is extensible through the `ValidationObserver` pattern, which integrates with external systems without modifying
-core validation logic.
+## Available artifacts
 
-### The ValidationObserver Pattern
+Valar publishes JVM artifacts for Scala 3:
 
-```scala
-trait ValidationObserver {
-  def onResult[A](result: ValidationResult[A]): Unit
-}
-```
-
-Properties:
-
-* **Zero Overhead**: Default no-op observer is eliminated by the compiler
-* **Non-Intrusive**: Observes results without altering the validation flow
-* **Composable**: Works with other Valar features and can be chained
-
-### Extension Examples
-
-Current uses:
-
-- **Logging**: Log validation outcomes
-- **Metrics**: Collect validation statistics
-- **Auditing**: Track validation events
-
-Planned:
-
-- **valar-cats-effect**: Async validation with IO-based observers
-- **valar-zio**: ZIO-based validation with resource management
-
-## Available Artifacts
-
-Valar provides artifacts for both JVM and Scala Native platforms:
-
-| Module         | Platform | Artifact ID                  | Maven Central                                                                                                                                                                                                    |
-|----------------|----------|------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Core**       | JVM      | valar-core_3                 | [![Maven Central](https://img.shields.io/maven-central/v/net.ghoula/valar-core_3?label=latest&style=flat-square)](https://central.sonatype.com/artifact/net.ghoula/valar-core_3)                                 |
-| **Core**       | Native   | valar-core_native0.5_3       | [![Maven Central](https://img.shields.io/maven-central/v/net.ghoula/valar-core_native0.5_3?label=latest&style=flat-square)](https://central.sonatype.com/artifact/net.ghoula/valar-core_native0.5_3)             |
-| **MUnit**      | JVM      | valar-munit_3                | [![Maven Central](https://img.shields.io/maven-central/v/net.ghoula/valar-munit_3?label=latest&style=flat-square)](https://central.sonatype.com/artifact/net.ghoula/valar-munit_3)                               |
-| **MUnit**      | Native   | valar-munit_native0.5_3      | [![Maven Central](https://img.shields.io/maven-central/v/net.ghoula/valar-munit_native0.5_3?label=latest&style=flat-square)](https://central.sonatype.com/artifact/net.ghoula/valar-munit_native0.5_3)           |
-| **Translator** | JVM      | valar-translator_3           | [![Maven Central](https://img.shields.io/maven-central/v/net.ghoula/valar-translator_3?label=latest&style=flat-square)](https://central.sonatype.com/artifact/net.ghoula/valar-translator_3)                     |
-| **Translator** | Native   | valar-translator_native0.5_3 | [![Maven Central](https://img.shields.io/maven-central/v/net.ghoula/valar-translator_native0.5_3?label=latest&style=flat-square)](https://central.sonatype.com/artifact/net.ghoula/valar-translator_native0.5_3) |
-
-> **Note:** When using the `%%%` operator in sbt, the correct platform-specific artifact will be selected automatically.
+| Module         | Artifact ID        | Maven Central                                                                                                                                                                                                    |
+|----------------|--------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Core**       | valar-core_3       | [![Maven Central](https://img.shields.io/maven-central/v/net.ghoula/valar-core_3?label=latest&style=flat-square)](https://central.sonatype.com/artifact/net.ghoula/valar-core_3)                                 |
+| **MUnit**      | valar-munit_3      | [![Maven Central](https://img.shields.io/maven-central/v/net.ghoula/valar-munit_3?label=latest&style=flat-square)](https://central.sonatype.com/artifact/net.ghoula/valar-munit_3)                               |
+| **Translator** | valar-translator_3 | [![Maven Central](https://img.shields.io/maven-central/v/net.ghoula/valar-translator_3?label=latest&style=flat-square)](https://central.sonatype.com/artifact/net.ghoula/valar-translator_3)                     |
 
 ## Performance
 
-### Complexity Characteristics
+### Complexity
 
-| Operation | Time Complexity | Space Complexity | Notes |
-|-----------|----------------|------------------|-------|
-| Case class derivation | O(1) - compile-time | N/A | Zero runtime cost, fully inlined |
-| Single field validation | O(1) | O(1) | Typically <100ns for simple types |
-| Collection validation (List, Vector, etc.) | O(n) | O(n) | n = collection size, with optional size limits |
-| Nested case class | O(fields) | O(errors) | Accumulates errors across all fields |
-| Union type validation | O(types) | O(errors) | Tries each type in the union |
+| Operation                       | Time                | Space   | Notes                                       |
+|---------------------------------|---------------------|---------|---------------------------------------------|
+| Case class derivation           | compile time        | none    | Generated code, no runtime reflection       |
+| Single field validation         | O(1)                | O(1)    |                                             |
+| Collection validation           | O(n)                | O(n)    | n = collection size, with optional limits   |
+| Nested case classes             | O(total fields)     | O(errors) | Errors accumulate across the field tree   |
+| Union type validation           | O(types)            | O(errors) | Each member is tried in turn              |
 
-### Best Practices
+### Benchmark results
 
-1. **Use ValidationConfig limits** for untrusted input to prevent DoS:
-   ```scala
-   given ValidationConfig = ValidationConfig.strict // Limits collections to 10,000 elements
-   ```
+[JMH benchmarks](https://github.com/hakimjonas/valar/blob/main/valar-benchmarks/README.md) cover synchronous and
+asynchronous validation of simple and nested case classes. On an AMD Ryzen 9 9950X3D with Temurin JDK 25, synchronous
+validation of a valid simple object takes about 19 ns, an invalid one about 81 ns, and nested cases 46 ns and 157 ns.
+Asynchronous validation takes 4.5-9.3 microseconds, where the `Future` and `ExecutionContext` overhead dominates.
+Absolute numbers depend on the machine and JVM; run the benchmarks on the target platform before drawing conclusions.
 
-2. **Choose the right strategy**:
-   - **Error accumulation** (default): Collects all errors, best for user feedback
-   - **Fail-fast** (`.flatMap`): Stops at first error, best for performance
+## Additional resources
 
-3. **Avoid expensive operations** in validators:
-   - Database lookups
-   - Network calls
-   - Heavy computation
-
-   Consider `AsyncValidator` for I/O-bound validation.
-
-4. **Pre-validate at boundaries**: Check size limits before calling Valar:
-   ```scala
-   if (collection.size > 10000) return BadRequest("Too large")
-   ```
-
-### Benchmark Results
-
-Detailed benchmarks available in the [valar-benchmarks module](https://github.com/hakimjonas/valar/blob/main/valar-benchmarks/README.md).
-
-Key findings:
-- Simple validations: ~10-50 nanoseconds
-- Case class derivation: Zero runtime overhead (compile-time only)
-- Collection validation: Linear with collection size
-- `ValidationObserver` with no-op has no runtime impact
-
-## Additional Resources
-
-- [Performance Benchmarks](https://github.com/hakimjonas/valar/blob/main/valar-benchmarks/README.md): JMH benchmark results
-- [Testing Guide](https://github.com/hakimjonas/valar/blob/main/valar-munit/README.md): ValarSuite testing utilities
-- [Internationalization](https://github.com/hakimjonas/valar/blob/main/valar-translator/README.md): i18n support
-- [Troubleshooting Guide](https://github.com/hakimjonas/valar/blob/main/TROUBLESHOOTING.md): Common issues and solutions
+- [Performance benchmarks](https://github.com/hakimjonas/valar/blob/main/valar-benchmarks/README.md)
+- [Testing guide](https://github.com/hakimjonas/valar/blob/main/valar-munit/README.md)
+- [Internationalization](https://github.com/hakimjonas/valar/blob/main/valar-translator/README.md)
+- [Troubleshooting guide](https://github.com/hakimjonas/valar/blob/main/TROUBLESHOOTING.md)
 
 ## Installation
 
 Add the following to your build.sbt:
 
 ```scala
-// The core validation library (JVM & Scala Native)
-libraryDependencies += "net.ghoula" %%% "valar-core" % "0.6.0"
+// The core validation library
+libraryDependencies += "net.ghoula" %% "valar-core" % "0.7.0"
 
 // Optional: For internationalization (i18n) support
-libraryDependencies += "net.ghoula" %%% "valar-translator" % "0.6.0"
+libraryDependencies += "net.ghoula" %% "valar-translator" % "0.7.0"
 
 // Optional: For enhanced testing with MUnit
-libraryDependencies += "net.ghoula" %%% "valar-munit" % "0.6.0" % Test
+libraryDependencies += "net.ghoula" %% "valar-munit" % "0.7.0" % Test
 ```
 
-## Basic Usage Example
+## Basic usage
 
-Here's a basic example of validating a case class with custom constraints. Built-in validators are pass-through by
-default, so you define the constraints you need.
+Built-in validators are pass-through by default, so the constraints are the ones you define.
 
 ```scala
 import net.ghoula.valar.*
-import net.ghoula.valar.ValidationErrors.ValidationError
 import net.ghoula.valar.ValidationResult.{Invalid, Valid}
 import net.ghoula.valar.ValidationHelpers.*
 
@@ -166,7 +105,7 @@ given Validator[Int] with {
 }
 
 // Automatically derive a Validator for the case class User using the givens above
-given Validator[User] = Validator.deriveValidatorMacro
+given Validator[User] = Validator.derive
 
 val user = User("", Some(-10))
 val result: ValidationResult[User] = Validator[User].validate(user)
@@ -179,10 +118,33 @@ result match {
 }
 ```
 
+## Enums and sealed hierarchies
+
+`Validator.derive` and `AsyncValidator.derive` accept any type with a `Mirror.Of`, so sum types need no hand-written
+`match`:
+
+```scala
+import net.ghoula.valar.*
+
+sealed trait Payment
+case class Card(number: String) extends Payment
+case class Cash(amount: Int) extends Payment
+
+given Validator[Payment] = Validator.derive
+
+// Parameterless enums are pass-through
+enum Status { case Active, Suspended }
+given Validator[Status] = Validator.derive
+
+val checked = Validator[Payment].validate(Cash(100))
+```
+
+Each product case uses the `Validator` in scope for its type; otherwise `derive` builds one from the field validators,
+exactly as it does for a standalone case class. A missing field validator fails at compile time.
+
 ## Testing with valar-munit
 
-The optional valar-munit module provides ValarSuite, a trait that offers powerful, validation-specific assertions to
-make your tests clean and expressive.
+The optional valar-munit module provides `ValarSuite`, a `FunSuite` with assertions for `ValidationResult`.
 
 ```scala
 import net.ghoula.valar.*
@@ -190,7 +152,7 @@ import net.ghoula.valar.munit.ValarSuite
 
 class UserValidationSuite extends ValarSuite {
   // A given Validator for User must be in scope
-  given Validator[User] = Validator.deriveValidatorMacro
+  given Validator[User] = Validator.derive
 
   test("a valid user should pass validation") {
     val result = Validator[User].validate(User("John", Some(25)))
@@ -219,11 +181,11 @@ class UserValidationSuite extends ValarSuite {
 }
 ```
 
-## Core Components
+## Core components
 
 ### ValidationResult
 
-Represents the outcome of validation as either Valid(value) or Invalid(errors):
+`ValidationResult[+A]` is an enum:
 
 ```scala
 import net.ghoula.valar.ValidationErrors.ValidationError
@@ -234,20 +196,22 @@ enum ValidationResult[+A] {
 }
 ```
 
+`ValidationResult.invalid` requires at least one error and throws `IllegalArgumentException` on an empty vector.
+`ValidationResult.fromEitherErrors` substitutes an error with the message `Programmer error: Cannot create Invalid
+ValidationResult from an empty error vector` when given an empty error vector.
+
 ### ValidationError
 
-Opaque type providing rich context for validation errors, including:
+An opaque type with the following accessors:
 
-* **message**: Human-readable description of the error.
-* **fieldPath**: Path to the field causing the error (e.g., user.address.street).
-* **code**: Optional application-specific error codes.
-* **severity**: Optional severity indicator (Error, Warning).
-* **expected/actual**: Information about expected and actual values.
-* **children**: Nested errors for structured reporting.
+* `message`: human-readable description.
+* `fieldPath`: path to the field, for example `user.address.street`.
+* `code`: optional application-specific error code.
+* `severity`: optional severity string.
+* `expected` and `actual`: optional descriptions of the expected and received values.
+* `children`: nested errors for structured reporting.
 
 ### Validator[A]
-
-A typeclass defining validation logic for a given type:
 
 ```scala
 import net.ghoula.valar.ValidationResult
@@ -257,28 +221,25 @@ trait Validator[A] {
 }
 ```
 
-Validators can be automatically derived for case classes using deriveValidatorMacro.
+Validators are derived at compile time with `Validator.derive`, which accepts case classes, enums, and sealed
+hierarchies. Derivation requires a given `Validator` in scope for every field type of every product case; if one is
+missing, compilation fails. The "Built-in validators" section lists the types that are covered out of the box.
 
-**Important Note on Derivation:** Automatic derivation with deriveValidatorMacro requires implicit Validator instances
-to be available in scope for **all** field types within the case class. If a validator for any field type is missing, *
-*compilation will fail**. This strictness ensures that all fields are explicitly considered during validation. See the "
-Built-in Validators" section for types supported out-of-the-box.
+## Built-in validators
 
-## Built-in Validators
+Valar covers the types below out of the box: pass-through `Validator` instances for scalars, Java types, and
+collections, and derivation for tuples, intersections, and unions. Constraints are opt-in through `ValidationHelpers`.
 
-Valar provides pass-through `Validator` instances for common types to enable derivation. All built-in validators accept
-any value - constraints are opt-in via `ValidationHelpers`.
+Supported types:
 
-**Supported types:**
+* Scala primitives: Int, String, Boolean, Long, Double, Float, Byte, Short, Char, Unit.
+* Other Scala types: BigInt, BigDecimal, Symbol.
+* Java types: UUID, Instant, LocalDate, LocalDateTime, ZonedDateTime, LocalTime, Duration.
+* Collections: Option, List, Vector, Seq, Set, Array, ArraySeq, Map.
+* Tuples: regular and named tuples.
+* Intersections (`A & B`) and unions (`A | B`).
 
-* **Scala Primitives:** Int, String, Boolean, Long, Double, Float, Byte, Short, Char, Unit
-* **Other Scala Types:** BigInt, BigDecimal, Symbol
-* **Java Types:** UUID, Instant, LocalDate, LocalDateTime, ZonedDateTime, LocalTime, Duration
-* **Collections:** Option, List, Vector, Seq, Set, Array, ArraySeq, Map
-* **Tuple Types:** Named tuples and regular tuples
-* **Composite Types:** Intersection (&) and Union (|) types
-
-**Opt-in constraints** (from `ValidationHelpers`):
+Constraint helpers in `ValidationHelpers`:
 
 ```scala
 import net.ghoula.valar.ValidationHelpers.*
@@ -293,18 +254,22 @@ given Validator[String] with {
 }
 ```
 
-Available constraint helpers: `nonNegativeInt`, `nonEmpty`, `finiteFloat`, `finiteDouble`, `minLength`, `maxLength`,
-`regexMatch`, `inRange`, `oneOf`.
+Available helpers: `nonEmpty`, `nonNegativeInt`, `finiteFloat`, `finiteDouble`, `minLengthValidator`,
+`maxLengthValidator`, `regexMatch`, `inRange`, `oneOf`, `required`, `optional`, `optionValidator`.
 
-## ValidationObserver Pattern
+## ValidationObserver
 
-The `ValidationObserver` trait is more than just a logging mechanism—it's the **foundational pattern** for extending
-Valar with custom functionality. This pattern allows you to:
+`ValidationObserver` receives validation results without changing them. It is the extension point for logging,
+metrics, and auditing.
 
-- **Integrate with external systems** (logging, metrics, monitoring)
-- **Add side effects** without modifying validation logic
-- **Build composable extensions** that work together seamlessly
-- **Maintain zero overhead** when extensions aren't needed
+```scala
+trait ValidationObserver {
+  def onResult[A](result: ValidationResult[A]): Unit
+}
+```
+
+`observe()` calls the `ValidationObserver` in scope and returns the same `ValidationResult`, so it composes with
+`map`, `flatMap`, and `translateErrors`. The default `noOpObserver` has an empty `onResult`.
 
 ```scala
 import net.ghoula.valar.*
@@ -328,48 +293,37 @@ val result = Validator[User].validate(user)
   .map(validatedUser => validatedUser.copy(name = validatedUser.name.trim))
 ```
 
-### Building Custom Extensions
-
-When building extensions for Valar, follow the ValidationObserver pattern:
+An extension is a trait that extends `ValidationObserver`; it can be passed as a given or mixed into the observer you
+register:
 
 ```scala
-// Your custom extension trait
 trait MyCustomExtension extends ValidationObserver {
   def onResult[A](result: ValidationResult[A]): Unit = {
     // Your custom logic here
   }
 }
 
-// Usage remains clean and composable
+// Usage remains the same
 val result = Validator[User].validate(user)
-  .observe() // Uses your custom extension
+  .observe() // Uses your extension
   .map(processUser)
 ```
 
-Key features of ValidationObserver:
-
-* **Zero Overhead**: When using the default no-op observer, the compiler eliminates all observer-related code
-* **Non-Intrusive**: Observes validation results without altering the validation flow
-* **Chainable**: Works seamlessly with other operations in the validation pipeline
-* **Flexible**: Can be used for logging, metrics, alerting, or any other side effect
-
 ## Internationalization with valar-translator
 
-The `valar-translator` module provides internationalization (i18n) support for validation error messages:
+The `valar-translator` module maps validation errors to user-facing messages through the `Translator` typeclass:
 
 ```scala
 import net.ghoula.valar.*
 import net.ghoula.valar.translator.Translator
 
-// --- Example Setup ---
-// In a real application, this would come from a properties file or other i18n system.
+// In a real application, this would come from a properties file or another i18n system.
 val translations: Map[String, String] = Map(
-  "error.string.nonEmpty" -> "The field must not be empty.",
-  "error.int.nonNegative" -> "The value cannot be negative.",
+  "validation.string.empty" -> "The field must not be empty.",
+  "validation.number.negative" -> "The value cannot be negative.",
   "error.unknown" -> "An unexpected validation error occurred."
 )
 
-// --- Implementation of the Translator trait ---
 given myTranslator: Translator with {
   def translate(error: ValidationError): String = {
     // Use the error's `code` to find the right translation key.
@@ -387,80 +341,71 @@ val result = Validator[User].validate(user)
   .translateErrors() // Translate errors for user presentation
 ```
 
-The `valar-translator` module is designed to:
+The keys are the strings validators put in `ValidationError.code`, such as `validation.string.empty` and
+`validation.number.negative`. An error without a code falls back to the `error.unknown` entry. The module keeps
+translation out of validation logic: a validator reports a code, and the application decides how to render it.
 
-* Integrate with any i18n library through the `Translator` typeclass
-* Compose cleanly with other Valar features like ValidationObserver
-* Provide a clear separation between validation logic and presentation concerns
-
-## Migration Guide
+## Migration guide
 
 For detailed migration instructions, see [MIGRATION.md](https://github.com/hakimjonas/valar/blob/main/MIGRATION.md).
 
-**Latest: v0.6.0** - Breaking change: built-in validators are now pass-through. See the migration guide for details.
+Latest: v0.7.0. Sum type derivation; Scala Native artifacts discontinued.
 
-## Security Considerations
+## Security considerations
 
-When using Valar with untrusted user input, please be aware of the following security considerations:
+The following apply when validating untrusted input.
 
-### Regular Expression Denial of Service (ReDoS)
+### Regular expression denial of service (ReDoS)
 
-**Warning:** The `regexMatch` methods that accept `String` patterns are vulnerable to ReDoS attacks when used with untrusted input.
+`regexMatch` accepts either a compiled `Regex` or a pattern string. Passing user-controlled pattern strings is unsafe:
+a pathological pattern can take exponential time on some inputs.
 
-**Safe Practice:**
 ```scala
 // SAFE - Use pre-compiled regex patterns
 val emailPattern = "^[a-zA-Z0-9+_.-]+@[a-zA-Z0-9.-]+$".r
 regexMatch(userInput, emailPattern)(_ => "Invalid email")
 ```
 
-**Unsafe Practice:**
 ```scala
 // UNSAFE - Never pass user-provided patterns!
 val userPattern = request.getParameter("pattern")
 regexMatch(value, userPattern)(_ => "Invalid")  // ReDoS vulnerability!
 ```
 
-### Input Size Limits
+### Input size limits
 
-Valar provides built-in protection against resource exhaustion through `ValidationConfig`:
+`ValidationConfig` bounds collection size:
 
 ```scala
-// For untrusted user input - strict limits
-given ValidationConfig = ValidationConfig.strict // Max 10,000 elements
+import net.ghoula.valar.ValidationConfig
 
-// For trusted internal data - permissive limits
-given ValidationConfig = ValidationConfig.permissive // Max 1,000,000 elements
+// Untrusted input: 10,000 element limit
+given ValidationConfig = ValidationConfig.strict
 
-// For complete control - custom limits
-given ValidationConfig = ValidationConfig(
-  maxCollectionSize = Some(5000),
-  maxNestingDepth = Some(20)
-)
+// The other presets, for reference
+val trusted: ValidationConfig = ValidationConfig.permissive
+val custom: ValidationConfig = ValidationConfig(maxCollectionSize = Some(5000))
 ```
 
-When a collection exceeds the configured limit, validation fails immediately '''before''' processing any elements, preventing:
-- Memory exhaustion from extremely large collections
-- CPU exhaustion from processing millions of elements
-- Application hang or DoS attacks
+When a collection exceeds the configured limit, validation fails before processing any element. This bounds memory and
+CPU use on oversized input. `ValidationConfig.default` sets no limits.
 
-**Important:** Always use `ValidationConfig.strict` or custom limits when validating untrusted user input.
+`maxNestingDepth` is reserved: the value is stored but no validator reads it, so nesting depth is not bounded.
 
-### Error Information Disclosure
+### Error information disclosure
 
-`ValidationError` objects include detailed information about what was expected vs. what was received. When exposing validation errors to end users:
-- Review error messages for sensitive information
-- Consider using the `valar-translator` module to provide user-friendly, sanitized messages
-- Be cautious about exposing internal field names or structure
+`ValidationError` includes the expected and actual values. Review messages before returning them to end users:
+internal field names and values may be sensitive. The `valar-translator` module can replace messages with
+application-defined text.
 
 ## Compatibility
 
-* **Scala:** 3.7+
-* **Platforms:** JVM, Scala Native
-* **Dependencies:** valar-core has a Compile dependency on `io.github.cquiroz:scala-java-time` to provide robust,
-  cross-platform support for the `java.time` API.
+* Scala 3.9.x (built and tested against 3.9.0).
+* JVM only.
+* `valar-core` depends on `io.github.cquiroz:scala-java-time` (compile scope) for the `java.time` types used by the
+  built-in validators.
 
 ## License
 
-Valar is licensed under the **MIT License**. See the [LICENSE](https://github.com/hakimjonas/valar/blob/main/LICENSE)
-file for details.
+Valar is licensed under the MIT License. See [LICENSE](https://github.com/hakimjonas/valar/blob/main/LICENSE) for
+details.

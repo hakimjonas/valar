@@ -38,7 +38,7 @@ object AsyncValidator {
 
   /** Lifts a synchronous `Validator` into an `AsyncValidator`.
     *
-    * This allows synchronous validators to be used seamlessly in an asynchronous validation chain.
+    * This allows synchronous validators to be used in an asynchronous validation chain.
     *
     * @param v
     *   the synchronous validator to lift
