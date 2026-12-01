@@ -100,6 +100,15 @@ jobs:
           gpg_private_key: ${{ secrets.PGP_SECRET }}
           passphrase: ${{ secrets.PGP_PASSPHRASE }}
 
+      - name: Allow loopback pinentry
+        # sbt-pgp signs with `gpg --use-agent --pinentry-mode loopback` and passes the
+        # passphrase from PGP_PASSPHRASE. The agent refuses loopback mode unless it is enabled.
+        run: |
+          mkdir -p ~/.gnupg
+          chmod 700 ~/.gnupg
+          echo "allow-loopback-pinentry" >> ~/.gnupg/gpg-agent.conf
+          gpg-connect-agent reloadagent /bye
+
       - name: Debug Secrets Availability
         run: |
           echo "Checking SONATYPE_USERNAME..."
