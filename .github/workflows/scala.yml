@@ -42,11 +42,15 @@ jobs:
         run: sbt "valarCore/mimaReportBinaryIssues ; valarMunit/mimaReportBinaryIssues ; valarTranslator/mimaReportBinaryIssues"
 
       - name: Run tests with coverage on JVM
-        # sbt-scoverage passes the instrumentation data directory to scalac but does not
-        # create it. When a derivation macro expands during test compilation, the instrumented
-        # macro code writes a measurement file into that directory and throws
-        # FileNotFoundException if it is absent, so create it first.
+        # scoverage needs compilation and test execution to happen in this run: the sbt 2 disk
+        # cache that sbt/setup-sbt restores between runs carries neither instrumented classes nor
+        # measurements, and a restored compile leaves the report empty or fails in a derivation
+        # macro. Point the step at a scratch cache and keep coursier's cache for dependencies.
+        # The instrumentation directories are created up front because sbt-scoverage passes them
+        # to scalac without creating them.
         run: |
+          export XDG_CACHE_HOME="$(mktemp -d)"
+          export COURSIER_CACHE="$HOME/.cache/coursier"
           scala_version=$(sed -n 's/.*scalaVersion := "\(.*\)"/\1/p' build.sbt | head -1)
           for module in valar-core valar-munit valar-translator; do
             mkdir -p "target/out/jvm/scala-${scala_version}/${module}/scoverage-data"
