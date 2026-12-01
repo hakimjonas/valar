@@ -2,27 +2,22 @@ package net.ghoula.valar
 
 /** Configuration for validation behavior, particularly for security and performance limits.
   *
-  * This configuration allows you to set global limits on validation operations to prevent security
-  * vulnerabilities and performance issues when processing untrusted input.
+  * The configuration bounds validation work when input is untrusted: an oversized collection fails
+  * before any element is validated, so memory and CPU use stay bounded.
   *
   * ==Security Considerations==
   *
-  * When validating data from untrusted sources (e.g., user input, external APIs), it's critical to
-  * set appropriate limits to prevent:
-  *   - '''Memory exhaustion:''' Validating extremely large collections can consume excessive memory
-  *   - '''CPU exhaustion:''' Processing millions of elements can cause application hang
-  *   - '''Stack overflow:''' Deeply nested structures can exhaust the call stack
+  * When validating data from untrusted sources (user input, external APIs), set
+  * [[ValidationConfig#maxCollectionSize]], or use [[ValidationConfig.strict]], which sets it to
+  * 10,000. Without a limit, a large collection is validated element by element.
   *
   * @example
   *   {{{
   * // For trusted, internal data - no limits
   * given ValidationConfig = ValidationConfig.default
   *
-  * // For untrusted user input - strict limits
-  * given ValidationConfig = ValidationConfig(
-  *   maxCollectionSize = Some(1000),
-  *   maxNestingDepth = Some(10)
-  * )
+  * // For untrusted user input - 10,000 element limit
+  * given ValidationConfig = ValidationConfig.strict
   *
   * // Validate with limits in scope
   * val result = Validator[UserData].validate(untrustedInput)
@@ -33,9 +28,8 @@ package net.ghoula.valar
   *   collection exceeds this size, validation fails immediately without processing elements. `None`
   *   means unlimited (use with caution for untrusted input).
   * @param maxNestingDepth
-  *   Maximum nesting depth for product types (case classes, tuples). This prevents stack overflow
-  *   from deeply nested structures. `None` means unlimited. Currently not enforced but reserved for
-  *   future use.
+  *   Reserved. The value is stored but no validator reads it yet, so nesting depth is not bounded.
+  *   `None` means no limit is configured.
   */
 final case class ValidationConfig(
   maxCollectionSize: Option[Int] = None,
@@ -73,32 +67,20 @@ object ValidationConfig {
 
   /** Default configuration with no limits.
     *
-    * '''Warning:''' This configuration is suitable for '''trusted input only'''. For untrusted user
-    * input, use [[ValidationConfig.strict]] or define custom limits.
+    * Suitable for trusted input only. For untrusted input, use [[ValidationConfig.strict]] or set
+    * `maxCollectionSize` explicitly.
     */
   inline given default: ValidationConfig = ValidationConfig()
 
-  /** Strict configuration suitable for untrusted user input.
+  /** Preset for untrusted input: at most 10,000 elements in a collection.
     *
-    * Limits:
-    *   - Maximum 10,000 elements in any collection
-    *   - Maximum nesting depth of 20 levels
-    *
-    * These limits balance security with typical use cases. Adjust as needed for your application.
+    * Sets `maxCollectionSize`. `maxNestingDepth` stays `None` because no validator reads it.
     */
-  private[valar] def strict: ValidationConfig = ValidationConfig(
-    maxCollectionSize = Some(10000),
-    maxNestingDepth = Some(20)
-  )
+  def strict: ValidationConfig = ValidationConfig(maxCollectionSize = Some(10000))
 
-  /** Permissive configuration for internal, trusted data with higher limits.
+  /** Preset for internal, trusted data: at most 1,000,000 elements in a collection.
     *
-    * Limits:
-    *   - Maximum 1,000,000 elements in any collection
-    *   - Maximum nesting depth of 100 levels
+    * Sets `maxCollectionSize`. `maxNestingDepth` stays `None` because no validator reads it.
     */
-  def permissive: ValidationConfig = ValidationConfig(
-    maxCollectionSize = Some(1000000),
-    maxNestingDepth = Some(100)
-  )
+  def permissive: ValidationConfig = ValidationConfig(maxCollectionSize = Some(1000000))
 }
