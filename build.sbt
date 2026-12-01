@@ -21,6 +21,7 @@ ThisBuild / publishMavenStyle := true
 ThisBuild / pomIncludeRepository := { _ => false }
 ThisBuild / licenses := Seq("MIT" -> uri("https://opensource.org/licenses/MIT"))
 ThisBuild / homepage := Some(uri("https://github.com/hakimjonas/valar"))
+ThisBuild / description := "Validation library for Scala 3 with derived validators and structured errors."
 ThisBuild / developers := List(
   Developer("hakimjonas", "Hakim Jonas Ghoula", "hakim@ghoula.net", uri("https://github.com/hakimjonas"))
 )
