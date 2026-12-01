@@ -23,6 +23,12 @@ jobs:
 
       - name: Set up sbt
         uses: sbt/setup-sbt@20cf087132cf939c160f0e53f87ba33634003e3e # v1.5.16
+        with:
+          # The sbt 2 disk cache stores task results, including test results and compiled
+          # classes. Restoring it between runs makes the coverage step read results that were
+          # produced elsewhere, so scoverage reports nothing. Compilation is cheap here; the
+          # dependency caches below are what matter.
+          disk-cache: false
 
       - name: Cache sbt and coursier artifacts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -42,15 +48,11 @@ jobs:
         run: sbt "valarCore/mimaReportBinaryIssues ; valarMunit/mimaReportBinaryIssues ; valarTranslator/mimaReportBinaryIssues"
 
       - name: Run tests with coverage on JVM
-        # scoverage needs compilation and test execution to happen in this run: the sbt 2 disk
-        # cache that sbt/setup-sbt restores between runs carries neither instrumented classes nor
-        # measurements, and a restored compile leaves the report empty or fails in a derivation
-        # macro. Point the step at a scratch cache and keep coursier's cache for dependencies.
-        # The instrumentation directories are created up front because sbt-scoverage passes them
-        # to scalac without creating them.
+        # sbt-scoverage passes the instrumentation data directory to scalac but never creates it.
+        # When a derivation macro expands during test compilation, the instrumented macro code
+        # writes a measurement file into that directory and throws FileNotFoundException if it is
+        # absent.
         run: |
-          export XDG_CACHE_HOME="$(mktemp -d)"
-          export COURSIER_CACHE="$HOME/.cache/coursier"
           scala_version=$(sed -n 's/.*scalaVersion := "\(.*\)"/\1/p' build.sbt | head -1)
           for module in valar-core valar-munit valar-translator; do
             mkdir -p "target/out/jvm/scala-${scala_version}/${module}/scoverage-data"
