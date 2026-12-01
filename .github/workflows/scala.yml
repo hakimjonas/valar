@@ -42,7 +42,16 @@ jobs:
         run: sbt "valarCore/mimaReportBinaryIssues ; valarMunit/mimaReportBinaryIssues ; valarTranslator/mimaReportBinaryIssues"
 
       - name: Run tests with coverage on JVM
-        run: sbt "coverage ; valarCore/test ; valarMunit/test ; valarTranslator/test ; coverageReport"
+        # sbt-scoverage passes the instrumentation data directory to scalac but does not
+        # create it. When a derivation macro expands during test compilation, the instrumented
+        # macro code writes a measurement file into that directory and throws
+        # FileNotFoundException if it is absent, so create it first.
+        run: |
+          scala_version=$(sed -n 's/.*scalaVersion := "\(.*\)"/\1/p' build.sbt | head -1)
+          for module in valar-core valar-munit valar-translator; do
+            mkdir -p "target/out/jvm/scala-${scala_version}/${module}/scoverage-data"
+          done
+          sbt "coverage ; valarCore/test ; valarMunit/test ; valarTranslator/test ; coverageReport"
 
       - name: Check documentation (mdoc)
         run: sbt "valarCore/mdoc --check ; valarMunit/mdoc --check ; valarTranslator/mdoc --check"
