@@ -38,7 +38,7 @@ object AsyncValidator {
 
   /** Lifts a synchronous `Validator` into an `AsyncValidator`.
     *
-    * This allows synchronous validators to be used seamlessly in an asynchronous validation chain.
+    * This allows synchronous validators to be used in an asynchronous validation chain.
     *
     * @param v
     *   the synchronous validator to lift
@@ -230,19 +230,29 @@ object AsyncValidator {
     */
   given javaDurationAsyncValidator: AsyncValidator[Duration] = fromSync(Validator.durationValidator)
 
-  /** Automatically derives an `AsyncValidator` for case classes using Scala 3 macros.
+  /** Automatically derives an `AsyncValidator` for case classes or enums/sealed hierarchies using
+    * Scala 3 macros.
     *
-    * This method provides compile-time derivation of async validators for product types by
-    * analyzing the case class structure and generating appropriate validation logic that validates
-    * each field using the corresponding validator in scope.
+    * This method provides compile-time derivation of async validators by analyzing the type
+    * structure and generating appropriate validation logic that validates each field using the
+    * corresponding validator in scope.
     *
     * @param m
-    *   the Mirror.ProductOf evidence for the type T
+    *   the Mirror.Of evidence for the type T
     * @return
     *   a derived AsyncValidator instance for type T
     */
-  inline def derive[T](using m: Mirror.ProductOf[T]): AsyncValidator[T] =
+  inline def derive[T](using m: Mirror.Of[T]): AsyncValidator[T] =
+    inline m match {
+      case p: Mirror.ProductOf[T] => deriveProduct[T](using p)
+      case s: Mirror.SumOf[T] => deriveSum[T](using s)
+    }
+
+  inline def deriveProduct[T](using m: Mirror.ProductOf[T]): AsyncValidator[T] =
     ${ deriveImpl[T, m.MirroredElemTypes, m.MirroredElemLabels]('m) }
+
+  inline def deriveSum[T](using m: Mirror.SumOf[T]): AsyncValidator[T] =
+    ${ deriveSumImpl[T, m.MirroredElemTypes, m.MirroredElemLabels]('m) }
 
   /** Macro implementation for deriving an `AsyncValidator`.
     *
@@ -259,4 +269,9 @@ object AsyncValidator {
     m: Expr[Mirror.ProductOf[T]]
   )(using q: Quotes): Expr[AsyncValidator[T]] =
     Derivation.deriveAsyncValidatorImpl[T, Elems, Labels](m)
+
+  private def deriveSumImpl[T: Type, Elems <: Tuple: Type, Labels <: Tuple: Type](
+    m: Expr[Mirror.SumOf[T]]
+  )(using q: Quotes): Expr[AsyncValidator[T]] =
+    Derivation.deriveAsyncSumValidatorImpl[T, Elems, Labels](m)
 }

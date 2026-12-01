@@ -1,10 +1,10 @@
-# Valar Design
+# Valar design
 
 This document explains the technical design choices in Valar and how Scala 3's type system enables its implementation.
 
-## Typeclass Derivation: Scala 2 vs Scala 3
+## Typeclass derivation: Scala 2 and Scala 3
 
-### Scala 2 Approach
+### Scala 2 approach
 
 In Scala 2, automatic typeclass derivation required external libraries:
 
@@ -54,13 +54,12 @@ Better than Shapeless but still:
 - Limited compile-time introspection
 - Error messages still opaque
 
-### Scala 3 Approach
+### Scala 3 approach
 
-Scala 3 provides first-class support for typeclass derivation through:
+Scala 3 derives typeclasses at compile time with two facilities, and Valar uses both:
 
-1. **Mirrors** - Compile-time type information
-2. **Inline/Quotes** - Type-safe metaprogramming
-3. **Match types** - Type-level computation
+1. Mirrors, which expose the case class and enum structure as types.
+2. Inline and quotes, which generate and type-check the validator code.
 
 Valar's implementation:
 
@@ -69,9 +68,18 @@ import scala.deriving.Mirror
 import scala.quoted.*
 
 object Validator {
-  // User-facing API
-  inline def derive[T](using m: Mirror.ProductOf[T]): Validator[T] =
+  // User-facing API: works for products and sums
+  inline def derive[T](using m: Mirror.Of[T]): Validator[T] =
+    inline m match {
+      case p: Mirror.ProductOf[T] => deriveProduct[T](using p)
+      case s: Mirror.SumOf[T] => deriveSum[T](using s)
+    }
+
+  inline def deriveProduct[T](using m: Mirror.ProductOf[T]): Validator[T] =
     ${ deriveSyncValidatorImpl[T, m.MirroredElemTypes, m.MirroredElemLabels]('m) }
+
+  inline def deriveSum[T](using m: Mirror.SumOf[T]): Validator[T] =
+    ${ deriveSyncSumValidatorImpl[T, m.MirroredElemTypes, m.MirroredElemLabels]('m) }
 
   // Compile-time implementation
   private def deriveSyncValidatorImpl[T: Type, Elems <: Tuple: Type, Labels <: Tuple: Type](
@@ -84,13 +92,19 @@ object Validator {
 }
 ```
 
-Advantages:
-- **Zero runtime overhead** - all derivation happens at compile time
-- **Clear error messages** - Valar reports exactly which field validators are missing
-- **Direct field access** - no HList conversion, uses `Select.unique` for zero-cast access
-- **Type-safe** - the quotes API ensures generated code is well-typed
+Consequences:
 
-### Compile-Time Validation
+- Derivation runs at compile time. The generated validator reads fields directly; no runtime reflection is involved.
+- A missing field validator is reported at compile time, with the name and type of each missing field.
+- Case class fields are read with `Select.unique`, so no HList conversion and no cast to `Any` is involved.
+- The compiler type-checks the generated code.
+
+Sum derivation walks the mirror's element types. Parameterless enums produce a pass-through validator. Product cases
+dispatch on `Mirror.SumOf.ordinal`; each case uses the `Validator` summoned for that case type, or a product validator
+derived from its fields. An ordinal that matches no case yields `Invalid` with an `Invalid sum ordinal` error instead of
+a `MatchError`.
+
+### Compile-time validation
 
 Valar validates that all required validators exist before generating code:
 
@@ -109,7 +123,7 @@ This is implemented by checking `Expr.summon[Validator[FieldType]]` for each fie
 
 ## Architecture
 
-### Core Types
+### Core types
 
 ```
 ValidationResult[+A]
@@ -122,7 +136,7 @@ ValidationObserver     - Side-effect hook for logging/metrics
 ValidationConfig       - Runtime configuration (collection limits)
 ```
 
-### Field Access Strategy
+### Field access strategy
 
 Valar uses different strategies depending on the type being validated:
 
@@ -132,9 +146,9 @@ Valar uses different strategies depending on the type being validated:
 | Regular tuple | `Select.unique(term, "_N")` | No |
 | Named tuple | `productElement(index)` | Yes (matches stdlib) |
 
-This was determined by examining how the Scala 3.7.4 standard library handles named tuples - they also use `productElement` with a cast.
+The named tuple row follows the Scala 3 standard library, which reads named tuple fields with `productElement` and casts the result.
 
-### Error Accumulation
+### Error accumulation
 
 By default, Valar accumulates all errors rather than failing fast:
 
@@ -152,13 +166,13 @@ val result = for {
 
 The `Invalid` case uses `Vector[ValidationError]` for efficient concatenation during accumulation.
 
-## Why Inline Metaprogramming?
+## Why inline metaprogramming
 
 Valar uses Scala 3's inline metaprogramming (quotes/reflect API) rather than runtime reflection because:
 
-1. **Performance** - No runtime type inspection or reflection calls
-2. **Type safety** - Generated code is checked by the compiler
-3. **Early errors** - Missing validators are caught at compile time
-4. **Optimization** - The compiler can inline and optimize the generated code
+1. No runtime type inspection or reflection calls.
+2. The compiler checks the generated code.
+3. Missing validators are caught at compile time.
+4. The compiler can inline and optimize the generated code.
 
-The term "inline metaprogramming" reflects modern Scala 3 terminology. The quotes/reflect API is the standard approach for compile-time code generation, replacing Scala 2's `scala.reflect` macros.
+The quotes/reflect API replaced Scala 2's `scala.reflect` macros for compile-time code generation.

@@ -1,8 +1,8 @@
-# Valar Examples
+# Valar examples
 
 Advanced usage patterns and examples.
 
-## Async Validation
+## Async validation
 
 Use `AsyncValidator` when validation requires I/O operations like database lookups or API calls.
 
@@ -40,12 +40,10 @@ given AsyncValidator[User] with {
       val errors = Vector.newBuilder[ValidationError]
 
       if (emailCheck)
-        errors += ValidationError("Email already registered")
-          .withFieldPath("email")
+        errors += ValidationError("Email already registered", fieldPath = List("email"))
 
       if (!usernameCheck)
-        errors += ValidationError("Username not available")
-          .withFieldPath("username")
+        errors += ValidationError("Username not available", fieldPath = List("username"))
 
       val errs = errors.result()
       if (errs.isEmpty) ValidationResult.Valid(user)
@@ -60,7 +58,7 @@ val resultFuture: Future[ValidationResult[User]] =
   AsyncValidator[User].validateAsync(user)
 ```
 
-### Mixing Sync and Async
+### Mixing sync and async
 
 You can derive an `AsyncValidator` that uses synchronous validators for fields:
 
@@ -78,9 +76,9 @@ given Validator[Boolean] with {
 given AsyncValidator[Registration] = AsyncValidator.derive
 ```
 
-## Validator Composition
+## Validator composition
 
-### Sequential Composition (Fail-Fast)
+### Sequential composition (fail-fast)
 
 Use `flatMap` or for-comprehensions when later validations depend on earlier ones:
 
@@ -104,7 +102,7 @@ validatePassword("short")  // Invalid: "Password must be at least 8 characters"
 validatePassword("longenoughbutnoupperodigit")  // Invalid: "Password must contain uppercase"
 ```
 
-### Parallel Composition (Error Accumulation)
+### Parallel composition (error accumulation)
 
 Use `zip` to validate independent fields and collect all errors:
 
@@ -139,7 +137,7 @@ def validateForm(form: RegistrationForm): ValidationResult[RegistrationForm] = {
 }
 ```
 
-### Reusable Validator Combinators
+### Reusable validator combinators
 
 Build validators from smaller pieces:
 
@@ -155,9 +153,11 @@ object Validators {
     def validate(n: Int) =
       if (n >= min && n <= max) ValidationResult.Valid(n)
       else ValidationResult.invalid(
-        ValidationError(s"Must be between $min and $max")
-          .withExpected(s"$min-$max")
-          .withActual(n.toString)
+        ValidationError(
+          s"Must be between $min and $max",
+          expected = Some(s"$min-$max"),
+          actual = Some(n.toString)
+        )
       )
   }
 
@@ -183,7 +183,7 @@ object UserValidators {
 }
 ```
 
-## Union Types
+## Union types
 
 Valar can validate union types when validators exist for each member:
 
@@ -210,7 +210,7 @@ unionValidator.validate("")       // Invalid: String must not be empty
 unionValidator.validate(-1)       // Invalid: Int must be non-negative
 ```
 
-### Discriminated Unions with Enums
+### Discriminated unions with enums
 
 ```scala
 enum PaymentMethod {
@@ -245,14 +245,21 @@ given Validator[PaymentMethod.Crypto] with {
 }
 
 // Validate any payment method
-def validatePayment(pm: PaymentMethod): ValidationResult[PaymentMethod] = pm match {
-  case cc: PaymentMethod.CreditCard => Validator[PaymentMethod.CreditCard].validate(cc)
-  case bt: PaymentMethod.BankTransfer => Validator[PaymentMethod.BankTransfer].validate(bt)
-  case c: PaymentMethod.Crypto => Validator[PaymentMethod.Crypto].validate(c)
-}
+// 0.7.0 derives the sum validator; the per-case givens above are used as-is
+given Validator[PaymentMethod] = Validator.derive
+
+val checked = Validator[PaymentMethod].validate(PaymentMethod.Crypto("0xabc"))
 ```
 
-## Intersection Types
+Parameterless enums need no per-case validators at all; `Validator.derive` gives them a pass-through validator:
+
+```scala
+enum Status { case Active, Suspended }
+
+given Validator[Status] = Validator.derive
+```
+
+## Intersection types
 
 Intersection types validate when the value satisfies all component validators:
 
@@ -285,7 +292,7 @@ val agedResult = Validator[Aged].validate(person)
 val combined = namedResult.zip(agedResult).map { case (_, _) => person }
 ```
 
-## Nested Case Classes
+## Nested case classes
 
 Valar automatically validates nested structures:
 
@@ -318,7 +325,7 @@ val result = Validator[Employee].validate(invalid)
 // - "company.address.postalCode"
 ```
 
-## Collection Validation
+## Collection validation
 
 Collections are validated element by element:
 
@@ -344,7 +351,7 @@ given Validator[OrderItem] with {
 given Validator[Order] = Validator.derive
 
 // With ValidationConfig to limit collection size
-given ValidationConfig = ValidationConfig.strict  // Max 10,000 items
+given ValidationConfig = ValidationConfig.strict
 
 val order = Order(List(
   OrderItem("", 1),      // Invalid: no product ID

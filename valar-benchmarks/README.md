@@ -1,139 +1,131 @@
-# Valar Benchmarks
+# Valar benchmarks
 
-This module contains JMH (Java Microbenchmark Harness) benchmarks for the Valar validation library. The benchmarks measure the performance of critical validation paths to help identify performance characteristics and potential optimizations.
+JMH (Java Microbenchmark Harness) benchmarks for the validation paths in `valar-core`. The suite covers synchronous
+and asynchronous validation of simple and nested case classes, on both the valid and the invalid path.
 
 ## Overview
 
-The benchmark suite covers:
-- **Synchronous validation** of simple and nested case classes
-- **Asynchronous validation** with a mix of sync and async rules
-- **Valid and invalid data paths** to understand performance differences
+- Synchronous validation of a simple case class and a nested case class.
+- Asynchronous validation mixing synchronous and asynchronous rules.
+- Valid and invalid inputs, to separate validation cost from error-construction cost.
 
-## Benchmark Results
+## Benchmark results
 
-Based on the latest run (JDK 21.0.7, OpenJDK 64-Bit Server VM):
+Measured on 2026-12-01 on an AMD Ryzen 9 9950X3D (16 cores, 32 threads), Linux 7.3.5, Temurin JDK 25
+(25+36-LTS). One fork, one thread, five warmup iterations and five measurement iterations of one second each.
 
-| Benchmark            | Mode | Score      | Error       | Units |
-|----------------------|------|------------|-------------|-------|
-| `syncSimpleValid`    | avgt | 44.628     | ± 6.746     | ns/op |
-| `syncSimpleInvalid`  | avgt | 149.155    | ± 7.124     | ns/op |
-| `syncNestedValid`    | avgt | 108.968    | ± 7.300     | ns/op |
-| `syncNestedInvalid`  | avgt | 449.783    | ± 18.373    | ns/op |
-| `asyncSimpleValid`   | avgt | 13,212.036 | ± 1,114.597 | ns/op |
-| `asyncSimpleInvalid` | avgt | 13,465.022 | ± 214.379   | ns/op |
-| `asyncNestedValid`   | avgt | 14,513.056 | ± 1,023.942 | ns/op |
-| `asyncNestedInvalid` | avgt | 15,432.503 | ± 2,592.103 | ns/op |
+| Benchmark            | Mode | Score    | Error    | Units |
+|----------------------|------|----------|----------|-------|
+| `syncSimpleValid`    | avgt | 18.934   | ± 0.203  | ns/op |
+| `syncSimpleInvalid`  | avgt | 80.980   | ± 1.017  | ns/op |
+| `syncNestedValid`    | avgt | 46.325   | ± 0.405  | ns/op |
+| `syncNestedInvalid`  | avgt | 156.625  | ± 2.459  | ns/op |
+| `asyncSimpleValid`   | avgt | 4725.089 | ± 219.884 | ns/op |
+| `asyncSimpleInvalid` | avgt | 4556.469 | ± 753.983 | ns/op |
+| `asyncNestedValid`   | avgt | 9069.665 | ± 763.734 | ns/op |
+| `asyncNestedInvalid` | avgt | 9255.080 | ± 612.542 | ns/op |
 
-## Performance Analysis
+JMH prints these numbers with the decimal separator of the system locale; the table uses dots.
 
-### 🚀 Synchronous Performance is Excellent
+Earlier tables in this file came from a different machine and a different JDK and have been replaced. Do not read the
+difference between those figures and these as an improvement: the hardware changed, and so did the JDK. The numbers
+are from one machine and one JVM; re-run the suite on the target platform before using them to size anything.
 
-The validation for simple, valid objects completes in **~45 nanoseconds**. This is incredibly fast and proves that for the "happy path," the library adds negligible overhead. The slightly higher numbers for invalid and nested cases (~150–450 ns) are also excellent and are expected, as they account for:
+## Reading the numbers
 
-- Creation of `ValidationError` objects for invalid cases
-- Recursive validation calls for nested structures
-- Error accumulation logic
+Synchronous validation of a valid simple object takes about 19 ns. The invalid case costs about 81 ns, because it
+constructs a `ValidationError`. The nested cases take 46 ns (valid) and 157 ns (invalid). The nested valid case is slower than the simple valid case
+(19 ns) and still faster than the invalid simple case (81 ns), which suggests error construction costs more than
+validating a second object.
 
-**Key takeaway**: Synchronous validation is extremely fast with minimal overhead.
+Asynchronous validation takes 4.5-9.3 microseconds. The `Future` allocation, the `ExecutionContext` dispatch, and the
+`Await.result` call in the benchmark account for most of that; the validation work is the synchronous path listed
+above. The benchmark measures the blocking round trip, not a pipelined workload.
 
-### ⚡ Asynchronous Performance is As Expected
+## Running benchmarks
 
-The async benchmarks show results in the **~13–16 microsecond range** (13,00016,000 ns). This is excellent and exactly what we should expect. The "cost" here is not from our validation logic but from the inherent overhead of:
+All benchmarks:
 
-- Creating `Future` instances
-- Managing the `ExecutionContext`
-- The `Await.result` call in the benchmark (blocking on async results)
-
-**Key takeaway**: Our async logic is efficient and correctly builds on Scala's non-blocking primitives without introducing performance bottlenecks.
-
-### Summary
-
-- **Sync validation**: Negligible overhead, perfect for high-throughput scenarios
-- **Async validation**: Adds only the expected Future abstraction overhead
-- **Valid vs Invalid**: Invalid cases show expected slight overhead due to error object creation
-- **Simple vs Nested**: Nested validation scales linearly with complexity
-
-The results confirm that Valar introduces no significant performance penalties beyond what's inherent to the chosen execution model (sync vs. async).
-
-## Running Benchmarks
-
-### Run All Benchmarks
 ```bash
 sbt "valarBenchmarks / Jmh / run"
 ```
-```
-### Run Specific Benchmarks
-``` bash
-# Run only sync benchmarks
+
+A subset, by regular expression:
+
+```bash
+# Only synchronous benchmarks
 sbt "valarBenchmarks / Jmh / run .*sync.*"
 
-# Run only async benchmarks
+# Only asynchronous benchmarks
 sbt "valarBenchmarks / Jmh / run .*async.*"
 
-# Run only valid cases
+# Only the valid-input benchmarks
 sbt "valarBenchmarks / Jmh / run .*Valid.*"
 ```
-### Customize Benchmark Parameters
-``` bash
-# Run with custom iterations and warmup
-sbt "valarBenchmarks / Jmh / run -i 10 -wi 5 -f 2"
 
-# Run with different output format
+Custom iteration counts and output format:
+
+```bash
+sbt "valarBenchmarks / Jmh / run -i 10 -wi 5 -f 2"
 sbt "valarBenchmarks / Jmh / run -rf json"
 ```
-### List Available Benchmarks
-``` bash
+
+List the available benchmarks:
+
+```bash
 sbt "valarBenchmarks / Jmh / run -l"
 ```
-## Benchmark Configuration
-The benchmarks are configured with:
-- : five iterations, 1 second each **Warmup**
-- : five iterations, 1 second each **Measurement**
-- : 1 fork **Fork**
-- : Average time (ns/op) **Mode**
-- **Threads**: 1 thread
 
-## Test Data
-The benchmarks use the following test models:
-``` scala
+## Benchmark configuration
+
+The harness uses five warmup iterations of one second, five measurement iterations of one second, one fork, one
+thread, and average time mode (ns/op).
+
+## Test data
+
+```scala
 case class SimpleUser(name: String, age: Int)
 case class NestedCompany(name: String, owner: SimpleUser)
 ```
-With validation rules:
-- must be non-empty `name`
-- must be non-negative `age`
 
-## Understanding Results
-- **ns/op**: Nanoseconds per operation (lower is better)
-- **Error**: 99.9% confidence interval
-- **Mode avgt**: Average time across all iterations
+`name` must be non-empty and `age` must be non-negative.
+
+## Understanding the output
+
+- `ns/op`: nanoseconds per operation; lower is better.
+- `Error`: the 99.9% confidence interval.
+- `avgt`: average time across iterations.
 
 ## Profiling
-For deeper performance analysis, you can use JMH's built-in profilers:
-``` bash
+
+JMH ships profilers that can be attached to a run:
+
+```bash
 # CPU profiling
 sbt "valarBenchmarks / Jmh / run -prof comp"
 
-# Memory allocation profiling  
+# Allocation profiling
 sbt "valarBenchmarks / Jmh / run -prof gc"
 
 # Stack profiling
 sbt "valarBenchmarks / Jmh / run -prof stack"
 ```
-## Adding New Benchmarks
-To add new benchmarks:
-1. Add your benchmark method to `ValarBenchmark.scala`
-2. Annotate it with `@Benchmark`
-3. Ensure it returns a meaningful value to prevent dead code elimination
-4. Follow the existing naming conventions (`sync`/`async` + `Simple`/`Nested` + /`Invalid`) `Valid`
+
+## Adding a benchmark
+
+1. Add the method to `ValarBenchmark.scala`.
+2. Annotate it with `@Benchmark`.
+3. Return the benchmark result so dead-code elimination cannot remove the call.
+4. Follow the existing naming: `sync` or `async`, then `Simple` or `Nested`, then `Valid` or `Invalid`.
 
 ## Dependencies
+
 - JMH 1.37
-- Scala 3.7.4
-- OpenJDK 21+
+- Scala 3.9.0
+- JDK 25
 
 ## Notes
-- Results may vary based on JVM version, hardware, and system load
-- Always run benchmarks multiple times to ensure consistency
-- Consider JVM warm-up effects when interpreting results
-- The async benchmarks include overhead, which inflates the numbers compared to pure async execution `Await.result`
+
+- Results vary with JVM version, hardware, and system load.
+- Run each benchmark more than once before comparing configurations.
+- Interpret the first iterations with JVM warm-up in mind.

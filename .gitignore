@@ -54,6 +54,9 @@ build/
 ### Scala ###
 .bsp/
 
+### Stray semanticdb output (sbt-scalafix writes -semanticdb-target:${OUT} for the mdoc task) ###
+/${OUT}/
+
 ### JVM crash logs ###
 hs_err_pid*.log
 core.*

@@ -6,12 +6,10 @@ import scala.util.{Failure, Success, Try}
 import net.ghoula.valar
 import net.ghoula.valar.ValidationErrors.{ValidationError, ValidationException}
 
-/** Represents the outcome of a validation operation, containing either a successfully validated
-  * value or validation errors.
+/** The outcome of a validation operation: a validated value, or the errors that prevented it.
   *
   * `ValidationResult` is designed to support two primary error handling strategies:
-  *   - '''Error Accumulation''' (default): Collects all validation failures, ideal for providing
-  *     comprehensive feedback
+  *   - '''Error Accumulation''' (default): Collects all validation failures
   *   - '''Fail-Fast''': Stops on the first validation failure, suitable for performance-critical
   *     scenarios
   *

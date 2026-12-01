@@ -188,13 +188,30 @@ object Validator {
     def validate(v: Duration): ValidationResult[Duration] = ValidationResult.Valid(v)
   }
 
-  /** Automatically derives a `Validator` for case classes using Scala 3 macros. */
-  inline def derive[T](using m: Mirror.ProductOf[T]): Validator[T] =
+  /** Automatically derives a `Validator` for case classes or enums/sealed hierarchies using Scala 3
+    * macros.
+    */
+  inline def derive[T](using m: Mirror.Of[T]): Validator[T] =
+    inline m match {
+      case p: Mirror.ProductOf[T] => deriveProduct[T](using p)
+      case s: Mirror.SumOf[T] => deriveSum[T](using s)
+    }
+
+  inline def deriveProduct[T](using m: Mirror.ProductOf[T]): Validator[T] =
     ${ deriveImpl[T, m.MirroredElemTypes, m.MirroredElemLabels]('m) }
+
+  inline def deriveSum[T](using m: Mirror.SumOf[T]): Validator[T] =
+    ${ deriveSumImpl[T, m.MirroredElemTypes, m.MirroredElemLabels]('m) }
 
   /** Macro implementation for deriving a `Validator`. */
   private def deriveImpl[T: Type, Elems <: Tuple: Type, Labels <: Tuple: Type](
     m: Expr[Mirror.ProductOf[T]]
   )(using q: Quotes): Expr[Validator[T]] =
     Derivation.deriveSyncValidatorImpl[T, Elems, Labels](m)
+
+  /** Macro implementation for deriving a `Validator` for sum types. */
+  private def deriveSumImpl[T: Type, Elems <: Tuple: Type, Labels <: Tuple: Type](
+    m: Expr[Mirror.SumOf[T]]
+  )(using q: Quotes): Expr[Validator[T]] =
+    Derivation.deriveSyncSumValidatorImpl[T, Elems, Labels](m)
 }

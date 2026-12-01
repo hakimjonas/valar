@@ -1,10 +1,64 @@
-# Migration Guide
+# Migration guide
+
+## Migrating from v0.6.0 to v0.7.0
+
+Version 0.7.0 adds validator derivation for sum types and drops Scala Native. JVM source code needs no changes.
+
+### Scala Native support removed
+
+0.7.0 publishes JVM artifacts only. 0.6.0 is the last release with `native0.5` artifacts; it remains on Maven Central
+for projects that still need Scala Native.
+
+If your build uses `%%%` to depend on Valar, switch to `%%`:
+
+```scala
+// v0.6.0
+libraryDependencies += "net.ghoula" %%% "valar-core" % "0.6.0"
+
+// v0.7.0
+libraryDependencies += "net.ghoula" %% "valar-core" % "0.7.0"
+```
+
+### Sum type derivation
+
+`Validator.derive` and `AsyncValidator.derive` now accept `Mirror.Of` instead of `Mirror.ProductOf`, so they work on
+enums and sealed hierarchies as well as case classes:
+
+```scala
+sealed trait Payment
+case class Card(number: String) extends Payment
+case class Cash(amount: Int) extends Payment
+
+// Before 0.7.0: a hand-written match over the cases
+def validatePayment(pm: Payment): ValidationResult[Payment] = pm match {
+  case cc: Card => Validator[Card].validate(cc)
+  case cash: Cash => Validator[Cash].validate(cash)
+}
+
+// 0.7.0
+given Validator[Payment] = Validator.derive
+```
+
+Hand-written matches keep working. Parameterless enums derive a pass-through validator. Product cases use the
+`Validator` in scope for the case type, or one derived from field validators. `deriveProduct` and `deriveSum` are also
+public if you want the narrower entry points.
+
+### ValidationConfig presets
+
+`ValidationConfig.strict` is now public. Both presets set `maxCollectionSize` only: `strict` uses 10,000
+and `permissive` uses 1,000,000. `maxNestingDepth` is reserved and no validator reads it, so the presets no longer
+carry it. Code that read `ValidationConfig.permissive.maxNestingDepth` now gets `None`; validation outcomes do not
+change.
+
+### Scala 3.9.0
+
+Artifacts are built with Scala 3.9.0. Support covers Scala 3.9.x; earlier 3.x versions are untested.
 
 ## Migrating from v0.5.0 to v0.6.0
 
 Version 0.6.0 includes a **breaking change** to built-in validators.
 
-### Breaking Change: Pass-Through Validators
+### Breaking change: pass-through validators
 
 Built-in validators for `Int`, `String`, `Float`, and `Double` are now **pass-through** (accept all values). Previously
 they enforced constraints:
@@ -20,7 +74,7 @@ they enforced constraints:
 temperatures (negative values valid), legacy data (empty strings valid), or scientific data (NaN meaningful) had to
 fight the library's defaults.
 
-### Migration Steps
+### Migration steps
 
 If you relied on the constrained defaults, define explicit validators using `ValidationHelpers`:
 
@@ -61,10 +115,10 @@ If upgrading directly from v0.4.8, you'll get all features from v0.5.0 plus the 
 5. **MiMa checks** to ensure binary compatibility between versions
 
 **New in v0.6.0:**
-- **Breaking**: Built-in validators are now pass-through (see v0.5.0 to v0.6.0 migration above)
+- Breaking: built-in validators are now pass-through (see the v0.5.0 to v0.6.0 section above)
 - Internal DRY refactoring for better maintainability
 
-### Update build.sbt:
+### Update build.sbt
 
 ```scala
 // Update core library
@@ -79,9 +133,9 @@ libraryDependencies += "net.ghoula" %%% "valar-munit" % "0.6.0" % Test
 
 If you relied on the constrained defaults for Int/String/Float/Double, see the v0.5.0 to v0.6.0 migration section above.
 
-### Using the New Features
+### Using the new features
 
-#### Core Extensibility Pattern (ValidationObserver)
+#### Core extensibility pattern (ValidationObserver)
 
 The ValidationObserver pattern has been added to valar-core as the **standard way to extend Valar**. This pattern provides:
 
@@ -117,10 +171,9 @@ val result = User.validate(user)
 
 Key features of ValidationObserver:
 
-* **Zero Overhead**: When using the default no-op observer, the compiler eliminates all observer-related code
-* **Non-Intrusive**: Observes validation results without altering the validation flow
-* **Chainable**: Works seamlessly with other operations in the validation pipeline
-* **Flexible**: Can be used for logging, metrics, alerting, or any other side effect
+* The default observer (`noOpObserver`) has an empty `onResult`.
+* `observe()` returns the same `ValidationResult`, so it composes with `map`, `flatMap`, and `translateErrors`.
+* The observer can log, record metrics, or trigger any other side effect.
 
 #### valar-translator
 
@@ -166,7 +219,7 @@ The `valar-translator` module is designed to:
 
 The main breaking change in v0.4.0 was the **artifact name change** from valar to valar-core to support the new modular architecture.
 
-### Update build.sbt:
+### Update build.sbt
 
 ```scala
 // Replace this:
@@ -181,7 +234,7 @@ libraryDependencies += "net.ghoula" %%% "valar-munit" % "0.4.8-bundle" % Test
 
 > **Note:** v0.4.8 used bundle versions (`-bundle` suffix) that included all dependencies. Starting from v0.5.0, we've moved to the standard approach without bundle versions for simpler dependency management.
 
-### Available Artifacts for v0.4.8
+### Available artifacts for v0.4.8
 
 The `%%%` operator in sbt will automatically select the appropriate artifact for your platform (JVM or Native). For v0.4.8, only bundle versions are available:
 
@@ -194,7 +247,7 @@ The `%%%` operator in sbt will automatically select the appropriate artifact for
 
 Your existing validation code will continue to work without any changes.
 
-## Note on Scala 3.7+ Givens Prioritization
+## Note on given prioritization in Scala 3.7 and later
 
 Scala 3.7 changes how the compiler resolves given instances when multiple candidates are available. Previously, the
 compiler would select the most specific subtype, but now it chooses based on different prioritization rules.
@@ -204,7 +257,7 @@ This may affect your code if:
 * You have multiple validator instances for the same type or related types (e.g., through type aliases or inheritance).
 * You rely on implicit resolution to select the correct validator.
 
-### Potential Issues
+### Potential issues
 
 The most common issue is with type aliases, where you might have defined:
 

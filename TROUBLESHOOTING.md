@@ -1,18 +1,18 @@
-# Valar Troubleshooting Guide
+# Valar troubleshooting guide
 
 This guide helps you diagnose and resolve common issues when using Valar.
 
-## Table of Contents
+## Table of contents
 
-- [Compilation Errors](#compilation-errors)
-- [Runtime Issues](#runtime-issues)
-- [Performance Problems](#performance-problems)
-- [Security Concerns](#security-concerns)
-- [Best Practices](#best-practices)
+- [Compilation errors](#compilation-errors)
+- [Runtime issues](#runtime-issues)
+- [Performance problems](#performance-problems)
+- [Security concerns](#security-concerns)
+- [Best practices](#best-practices)
 
 ---
 
-## Compilation Errors
+## Compilation errors
 
 ### Error: "Cannot derive Validator for X: missing validator for field type Y"
 
@@ -103,13 +103,13 @@ given Validator[User] = Validator.deriveValidatorMacro
 
 **Cause:** You're using the old API from Valar 0.4.x or earlier.
 
-**Solution:** Use the new `derive` method:
+**Solution:** Use the `derive` method:
 
 ```scala
 // Old (0.4.x):
 given Validator[User] = Validator.deriveValidatorMacro
 
-// New (0.5.x+):
+// New (0.5.0 and later):
 given Validator[User] = Validator.derive
 ```
 
@@ -117,25 +117,28 @@ See [MIGRATION.md](MIGRATION.md) for complete migration guide.
 
 ---
 
-## Runtime Issues
+## Runtime issues
 
-### Issue: ValidationResult shows "Programmer error: Cannot create Invalid ValidationResult from an empty error vector"
+### Issue: `IllegalArgumentException: Cannot create Invalid with empty errors vector`
 
 **Problem:**
 ```scala
 val errors = Vector.empty[ValidationError]
-ValidationResult.invalid(errors) // Runtime error!
+ValidationResult.invalid(errors) // IllegalArgumentException
 ```
 
-**Cause:** You're trying to create an `Invalid` result with no errors, which violates Valar's invariants.
+**Cause:** `ValidationResult.invalid(Vector)` requires at least one error (`require(errors.nonEmpty)`).
 
-**Solution 1 - Check before creating Invalid:**
+**Solution:** Guard the call:
+
 ```scala
 if (errors.nonEmpty) ValidationResult.invalid(errors)
 else ValidationResult.Valid(value) // Or handle the empty case appropriately
 ```
 
-**Solution 2 - Use fromEitherErrors for external data:**
+`ValidationResult.fromEitherErrors` accepts an `Either[Vector[ValidationError], A]` and, for an empty vector,
+substitutes an error whose message is `Programmer error: Cannot create Invalid ValidationResult from an empty error
+vector` instead of throwing:
 ```scala
 // This handles the empty case safely
 ValidationResult.fromEitherErrors(eitherWithPossiblyEmptyErrors)
@@ -152,11 +155,11 @@ val result = Validator[List[Int]].validate(largeList)
 // Invalid: Collection size (20000) exceeds maximum allowed size (10000)
 ```
 
-**Cause:** You have a `ValidationConfig.strict` in scope that limits collection sizes for security.
+**Cause:** A `ValidationConfig` in scope sets `maxCollectionSize`. `Validator` instances for collections read it.
 
-**Solution 1 - Use appropriate config for your use case:**
+**Solution 1 - Set the limits for your use case:**
 ```scala
-// For untrusted user input - keep strict limits
+// For untrusted user input - 10,000 element limit
 given ValidationConfig = ValidationConfig.strict
 
 // For internal, trusted data - use permissive or default
@@ -214,7 +217,7 @@ This approach:
 
 ---
 
-## Performance Problems
+## Performance problems
 
 ### Issue: Validation of large collections is slow
 
@@ -232,7 +235,7 @@ println(s"Validation took ${duration}ms")
 
 **1. Use ValidationConfig size limits** (prevents DoS):
 ```scala
-given ValidationConfig = ValidationConfig.strict // Limits to 10,000 elements
+given ValidationConfig = ValidationConfig.strict
 ```
 
 **2. Use fail-fast validation** (stops on first error):
@@ -308,7 +311,7 @@ given Validator[Node] with {
 
 ---
 
-## Security Concerns
+## Security concerns
 
 ### Issue: Application hangs when validating user input with regex
 
@@ -377,7 +380,7 @@ val userFriendlyResult = result.translateErrors()
 
 ---
 
-## Best Practices
+## Best practices
 
 ### When should I use fail-fast vs error accumulation?
 
@@ -484,16 +487,16 @@ def validateUser(user: User): ValidationResult[User] = for {
 
 ---
 
-## Still Having Issues?
+## Still having issues?
 
-1. **Check the version:** Ensure you're using the latest version of Valar
-2. **Review documentation:** See [README.md](README.md) for comprehensive examples
-3. **Report bugs:** [GitHub Issues](https://github.com/hakimjonas/valar/issues)
-4. **Migration help:** See [MIGRATION.md](MIGRATION.md) if upgrading from older versions
+1. Check the version you are using.
+2. See [README.md](README.md) for examples.
+3. Report bugs on [GitHub Issues](https://github.com/hakimjonas/valar/issues).
+4. See [MIGRATION.md](MIGRATION.md) when upgrading from an older version.
 
 ---
 
-## Quick Reference
+## Quick reference
 
 | Problem | Quick Fix |
 |---------|-----------|

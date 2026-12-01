@@ -19,6 +19,13 @@ class ValidationConfigSpec extends FunSuite {
     assert(validator.validate(largeList).isValid)
   }
 
+  test("presets set the collection limit and leave maxNestingDepth unset") {
+    assertEquals(ValidationConfig.strict.maxCollectionSize, Some(10000))
+    assertEquals(ValidationConfig.strict.maxNestingDepth, None)
+    assertEquals(ValidationConfig.permissive.maxCollectionSize, Some(1000000))
+    assertEquals(ValidationConfig.permissive.maxNestingDepth, None)
+  }
+
   test("strict config should reject collections exceeding limit") {
     given ValidationConfig = ValidationConfig.strict // 10,000 limit
     val oversizedList = List.fill(10001)(1)

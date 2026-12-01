@@ -7,10 +7,9 @@ object ValidationErrors {
 
   /** Represents a structured validation error with detailed context information.
     *
-    * `ValidationError` provides comprehensive error reporting including field paths, expected vs.
-    * actual values, optional error codes, severity levels, and support for nested error
-    * hierarchies. This enables both human-readable error messages and machine-processable error
-    * handling.
+    * A `ValidationError` carries a message, a field path, the expected and actual values, optional
+    * error codes, a severity, and child errors for nested structures. The message is meant for
+    * humans; the remaining fields are meant for code that inspects the failure.
     *
     * '''Implementation Note''': This is an opaque type wrapping [[InternalValidationError]] to
     * ensure API stability. Users cannot directly construct or pattern match on the internal
