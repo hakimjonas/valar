@@ -4,8 +4,6 @@ import _root_.mdoc.MdocPlugin
 ThisBuild / organization := "net.ghoula"
 ThisBuild / versionScheme := Some("early-semver")
 ThisBuild / scalaVersion := "3.9.0"
-ThisBuild / semanticdbEnabled := true
-ThisBuild / semanticdbVersion := scalafixSemanticdb.revision
 ThisBuild / excludeDependencies += ExclusionRule("org.scala-lang", "scala-reflect")
 
 // ===== Publishing Settings =====
@@ -30,15 +28,8 @@ ThisBuild / scmInfo := Some(
 )
 
 // ===== Compiler Settings =====
-ThisBuild / scalacOptions ++= Seq(
-  "-deprecation",
-  "-feature",
-  "-unchecked",
-  "-Werror",
-  "-Wunused:all",
-  "-no-indent"
-)
-ThisBuild / javacOptions ++= Seq("--release", "25")
+ThisBuild / ghoulaScalacOptionsExtra := Seq("-unchecked")
+ThisBuild / ghoulaScalafixStrict := true
 
 // ===== Code Coverage Settings =====
 // Measured on 2026-12-01: valar-core 72.40% statement and 76.47% branch; valar-munit and
@@ -120,4 +111,4 @@ lazy val valarBenchmarks = (project in file("valar-benchmarks"))
 
 // ===== Command Aliases =====
 addCommandAlias("prepare", "scalafixAll; scalafmtAll; scalafmtSbt")
-addCommandAlias("check", "scalafixAll --check; scalafmtCheckAll; scalafmtSbtCheck")
+addCommandAlias("check", "ghoulaCheckVersions; scalafixAll --check; scalafmtCheckAll; scalafmtSbtCheck")
