@@ -1,5 +1,10 @@
 # Valar - type-safe validation for Scala 3
 
+> **Archived.** Development moved to
+> [`ardaproject/arda-scala`](https://github.com/ardaproject/arda-scala).
+> Published artifacts are now `"org.ardaproject" %% "<module>" % "1.1.0-alpha.2"`
+> for valar-core, valar-munit, valar-translator; the old `net.ghoula` releases remain on Maven Central as historical versions.
+
 [![Maven Central](https://img.shields.io/maven-central/v/net.ghoula/valar-core_3?label=maven-central&style=flat-square)](https://central.sonatype.com/artifact/net.ghoula/valar-core_3)
 [![Scala CI and GitHub Release](https://github.com/hakimjonas/valar/actions/workflows/scala.yml/badge.svg)](https://github.com/hakimjonas/valar/actions/workflows/scala.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
